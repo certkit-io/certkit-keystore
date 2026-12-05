@@ -17,7 +17,9 @@ type KeyAlgorithm string
 const (
 	KeyAlgorithmEC256   KeyAlgorithm = "EC256"
 	KeyAlgorithmEC384   KeyAlgorithm = "EC384"
+	KeyAlgorithmEC521   KeyAlgorithm = "EC521"
 	KeyAlgorithmRSA2048 KeyAlgorithm = "RSA2048"
+	KeyAlgorithmRSA3072 KeyAlgorithm = "RSA3072"
 	KeyAlgorithmRSA4096 KeyAlgorithm = "RSA4096"
 )
 
@@ -31,8 +33,12 @@ func GeneratePrivateKey(keyAlgorithm KeyAlgorithm) (crypto.Signer, error) {
 		privKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	case KeyAlgorithmEC384:
 		privKey, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case KeyAlgorithmEC521:
+		privKey, err = ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	case KeyAlgorithmRSA2048:
 		privKey, err = rsa.GenerateKey(rand.Reader, 2048)
+	case KeyAlgorithmRSA3072:
+		privKey, err = rsa.GenerateKey(rand.Reader, 3072)
 	case KeyAlgorithmRSA4096:
 		privKey, err = rsa.GenerateKey(rand.Reader, 4096)
 	default:
@@ -54,11 +60,15 @@ func KeyAlgorithmOf(pub crypto.PublicKey) KeyAlgorithm {
 			return KeyAlgorithmEC256
 		case elliptic.P384():
 			return KeyAlgorithmEC384
+		case elliptic.P521():
+			return KeyAlgorithmEC521
 		}
 	case *rsa.PublicKey:
 		switch k.N.BitLen() {
 		case 2048:
 			return KeyAlgorithmRSA2048
+		case 3072:
+			return KeyAlgorithmRSA3072
 		case 4096:
 			return KeyAlgorithmRSA4096
 		}
