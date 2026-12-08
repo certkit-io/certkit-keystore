@@ -1,18 +1,24 @@
 package server
 
 import (
+	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/certkit-io/certkit-keystore/api"
+	keystoreCrypto "github.com/certkit-io/certkit-keystore/crypto"
+	"github.com/certkit-io/certkit-keystore/storage"
 	"software.sslmate.com/src/go-pkcs12"
 )
 
@@ -86,6 +92,58 @@ func TestFetchPfxServesValidatedCert(t *testing.T) {
 	}
 	if !slices.Contains(cert.DNSNames, "one.example.com") {
 		t.Fatalf("served %v, want one.example.com", cert.DNSNames)
+	}
+}
+
+// Agents that deploy PFX files get them from the keystore, so every key type
+// the keystore generates has to make it into a PFX.
+func TestEncodePFXForEveryKeyAlgorithm(t *testing.T) {
+	algorithms := []keystoreCrypto.KeyAlgorithm{
+		keystoreCrypto.KeyAlgorithmEC256,
+		keystoreCrypto.KeyAlgorithmEC384,
+		keystoreCrypto.KeyAlgorithmEC521,
+		keystoreCrypto.KeyAlgorithmRSA2048,
+		keystoreCrypto.KeyAlgorithmRSA3072,
+		keystoreCrypto.KeyAlgorithmRSA4096,
+	}
+
+	for _, alg := range algorithms {
+		t.Run(string(alg), func(t *testing.T) {
+			key, err := keystoreCrypto.GeneratePrivateKey(alg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			template := &x509.Certificate{
+				SerialNumber: big.NewInt(1),
+				Subject:      pkix.Name{CommonName: "example.com"},
+				NotBefore:    time.Now().Add(-time.Hour),
+				NotAfter:     time.Now().Add(time.Hour),
+			}
+			certDER, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			keyPEM, err := keystoreCrypto.EncodePrivateKeyPEM(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			pfxData, err := encodePFX(&storage.CertFiles{
+				CertPEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER})),
+				KeyPEM:  string(keyPEM),
+			}, "password")
+			if err != nil {
+				t.Fatalf("encode PFX: %v", err)
+			}
+
+			_, cert, err := pkcs12.Decode(pfxData, "password")
+			if err != nil {
+				t.Fatalf("decode PFX: %v", err)
+			}
+			if got := keystoreCrypto.KeyAlgorithmOf(cert.PublicKey); got != alg {
+				t.Errorf("PFX holds a %q key, want %q", got, alg)
+			}
+		})
 	}
 }
 
