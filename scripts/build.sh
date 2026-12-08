@@ -10,8 +10,10 @@ CMD_PATH="./cmd/certkit-keystore"
 BINARY_NAME="certkit-keystore"
 DIST_DIR="${DIST_DIR:-dist}"
 
-# Resolve version metadata from git
-VERSION=$(git describe --tags 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo "dev")
+# Resolve version metadata from git. VERSION can be passed in instead: the
+# release workflow builds before its tag exists (the tag is created when the
+# draft release is published).
+VERSION="${VERSION:-$(git describe --tags 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo "dev")}"
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
